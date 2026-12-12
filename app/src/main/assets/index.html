@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Toca Fyta Letras</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        stage: {
+                            bg: '#09090b',
+                            card: '#121215',
+                            border: '#27272a',
+                            accent: '#f59e0b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-stage-bg text-zinc-100 font-sans h-screen flex flex-col overflow-hidden select-none">
+
+    <header class="bg-stage-card border-b border-stage-border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 z-20 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 font-extrabold text-sm">
+                TF
+            </div>
+            <div>
+                <h1 class="font-bold text-sm sm:text-base tracking-tight text-white flex items-center gap-2">
+                    Toca Fyta Letras
+                    <span id="pedal-flash" class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 transition-all duration-150"></span>
+                </h1>
+                <p id="status-text" class="text-[11px] text-zinc-400">Pedal M-VAVE Pronto (Páginas e Pastas)</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+            <select id="folder-selector" onchange="selectFolder(this.value)" class="bg-zinc-900 border border-amber-500/40 text-amber-300 font-semibold text-xs rounded-xl px-2.5 py-2 focus:outline-none">
+            </select>
+
+            <select id="song-selector" onchange="selectSong(this.value)" class="bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none max-w-[160px] sm:max-w-[220px]">
+            </select>
+
+            <button onclick="openModal('load-modal')" class="bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1">
+                <span>+ Letra / Pasta</span>
+            </button>
+
+            <button onclick="openModal('pedal-modal')" class="bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold px-3 py-2 rounded-xl text-xs">
+                Pedal
+            </button>
+        </div>
+    </header>
+
+    <div class="bg-zinc-900/90 border-b border-stage-border px-3 py-1.5 flex items-center justify-between text-xs text-zinc-400 shrink-0">
+        <div class="flex items-center gap-1.5">
+            <button onclick="prevFolder()" class="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold">◀ Pasta</button>
+            <span id="folder-badge" class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 font-semibold truncate max-w-[130px] sm:max-w-xs">Pasta 1/2</span>
+            <button onclick="nextFolder()" class="px-2 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-200 font-semibold">Pasta ▶</button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+            <button onclick="changeFontSize(-2)" class="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-200 font-bold border border-zinc-700">-</button>
+            <span id="font-size-label" class="w-9 text-center font-mono text-zinc-200">22px</span>
+            <button onclick="changeFontSize(2)" class="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-200 font-bold border border-zinc-700">+</button>
+        </div>
+    </div>
+
+    <main id="stage-container" class="flex-1 relative overflow-hidden flex items-center justify-center p-2.5 sm:p-5 bg-stage-bg">
+        <div id="text-viewer" class="w-full max-w-4xl h-full bg-stage-card border border-stage-border rounded-2xl p-4 sm:p-7 overflow-y-auto shadow-2xl">
+            <h2 id="doc-title" class="text-amber-400 font-bold text-base sm:text-lg mb-3 border-b border-zinc-800 pb-2"></h2>
+            <div id="lyrics-content" class="whitespace-pre-wrap leading-relaxed text-zinc-100 font-medium" style="font-size: 22px;"></div>
+        </div>
+
+        <div id="pdf-viewer" class="hidden w-full h-full flex items-center justify-center overflow-auto">
+            <canvas id="pdf-canvas" class="max-w-full max-h-full rounded-xl shadow-2xl border border-zinc-800"></canvas>
+        </div>
+
+        <div id="image-viewer" class="hidden w-full h-full flex items-center justify-center overflow-auto">
+            <img id="sheet-image" src="" alt="Letra" class="max-w-full max-h-full object-contain rounded-xl shadow-2xl border border-zinc-800" />
+        </div>
+
+        <div id="page-turn-toast" class="pointer-events-none fixed inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 z-30">
+            <div class="bg-amber-500/95 text-zinc-950 font-extrabold text-xl px-6 py-3 rounded-2xl shadow-2xl">
+                Página 1 / 1
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-stage-card border-t border-stage-border px-3 py-2.5 flex items-center justify-between gap-3 shrink-0">
+        <button onclick="prevPage()" id="btn-prev" class="flex-1 sm:w-44 bg-zinc-800 active:bg-amber-500 active:text-zinc-950 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl border border-zinc-700">
+            ◀ Anterior
+        </button>
+
+        <div class="flex flex-col items-center">
+            <span class="text-[10px] text-zinc-400 uppercase">Página</span>
+            <span id="page-indicator" class="text-lg font-extrabold font-mono text-amber-400">1 / 1</span>
+        </div>
+
+        <button onclick="nextPage()" id="btn-next" class="flex-1 sm:w-44 bg-zinc-800 active:bg-amber-500 active:text-zinc-950 disabled:opacity-40 text-white font-bold py-3 px-4 rounded-xl border border-zinc-700">
+            Próxima ▶
+        </button>
+    </footer>
+
+    <div id="pedal-modal" class="fixed inset-0 bg-black/85 hidden items-center justify-center p-4 z-50">
+        <div class="bg-stage-card border border-stage-border rounded-2xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+                <h2 class="text-base font-bold text-white">Pedal M-VAVE Chocolate</h2>
+                <button onclick="closeModal('pedal-modal')" class="text-zinc-400 text-lg px-2">✕</button>
+            </div>
+
+            <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 text-xs text-zinc-300 space-y-1.5">
+                <div class="font-bold text-amber-400">Modo Teclado Bluetooth (HID) - Ativo</div>
+                <p>• <strong>Seta Esq / PageUp:</strong> Página Anterior</p>
+                <p>• <strong>Seta Dir / PageDown / Espaço:</strong> Próxima Página</p>
+                <p>• <strong>Seta Cima / Seta Baixo:</strong> Pasta Anterior / Próxima Pasta</p>
+            </div>
+
+            <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-sky-400 text-xs">Modo Bluetooth MIDI (4 Pedais A/B/C/D)</span>
+                    <span id="midi-status-badge" class="text-[11px] bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded-full">Inativo</span>
+                </div>
+                <button onclick="initWebMIDI()" class="w-full bg-sky-600 text-white font-bold py-2 rounded-xl text-xs">
+                    Conectar Pedal BLE-MIDI
+                </button>
+                <div id="midi-devices-list" class="text-xs text-zinc-400 hidden"></div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button onclick="startMidiLearn('prevPage')" id="btn-learn-prevPage" class="bg-zinc-800 border border-zinc-700 p-2 rounded-xl text-left">
+                        <div class="text-[10px] text-zinc-400">Pedal A: Página Ant.</div>
+                        <div id="map-prevPage-label" class="text-xs font-mono text-amber-400">Padrão / Aprender</div>
+                    </button>
+                    <button onclick="startMidiLearn('nextPage')" id="btn-learn-nextPage" class="bg-zinc-800 border border-zinc-700 p-2 rounded-xl text-left">
+                        <div class="text-[10px] text-zinc-400">Pedal B: Próx. Página</div>
+                        <div id="map-nextPage-label" class="text-xs font-mono text-amber-400">Padrão / Aprender</div>
+                    </button>
+                    <button onclick="startMidiLearn('prevFolder')" id="btn-learn-prevFolder" class="bg-zinc-800 border border-zinc-700 p-2 rounded-xl text-left">
+                        <div class="text-[10px] text-zinc-400">Pedal C: Pasta Ant.</div>
+                        <div id="map-prevFolder-label" class="text-xs font-mono text-sky-400">Padrão / Aprender</div>
+                    </button>
+                    <button onclick="startMidiLearn('nextFolder')" id="btn-learn-nextFolder" class="bg-zinc-800 border border-zinc-700 p-2 rounded-xl text-left">
+                        <div class="text-[10px] text-zinc-400">Pedal D: Próx. Pasta</div>
+                        <div id="map-nextFolder-label" class="text-xs font-mono text-sky-400">Padrão / Aprender</div>
+                    </button>
+                </div>
+                <p id="midi-learn-hint" class="text-[11px] text-amber-400 hidden">Pise no pedal desejado agora...</p>
+            </div>
+
+            <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 flex justify-between text-xs">
+                <span class="text-zinc-400">Último sinal:</span>
+                <span id="last-signal-log" class="font-mono text-emerald-400">Aguardando...</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="load-modal" class="fixed inset-0 bg-black/85 hidden items-center justify-center p-4 z-50">
+        <div class="bg-stage-card border border-stage-border rounded-2xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
+                <h2 class="text-base font-bold text-white">Adicionar Letra, Pasta ou PDF</h2>
+                <button onclick="closeModal('load-modal')" class="text-zinc-400 text-lg px-2">✕</button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-zinc-400 mb-1">Importar PDF, Imagens ou .TXT do Celular</label>
+                <input id="file-upload" type="file" accept=".pdf,image/*,.txt" multiple onchange="handleFileUpload(event)" class="w-full text-xs text-zinc-300 bg-zinc-900 border border-zinc-700 rounded-xl p-2.5" />
+            </div>
+
+            <div class="space-y-2.5 border-t border-zinc-800 pt-3">
+                <input id="custom-folder" type="text" placeholder="Nome da Pasta (ex: Show Sábado)" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white">
+                <input id="custom-title" type="text" placeholder="Título da Música" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white">
+                <textarea id="custom-lyrics" rows="6" placeholder="Cole a letra aqui (use --- em uma linha para quebrar página)..." class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-3 text-xs text-zinc-100"></textarea>
+                <button onclick="saveCustomLyrics()" class="w-full bg-amber-500 text-zinc-950 font-bold py-2.5 rounded-xl text-xs">
+                    Salvar na Pasta
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const defaultFolders = [
+            {
+                name: "01. Rock Nacional",
+                songs: [
+                    {
+                        title: "Tempo Perdido - Legião Urbana",
+                        content: `Todos os dias quando acordo\nNão tenho mais o tempo que passou\nMas tenho muito tempo\nTemos todo o tempo do mundo\n\nTodos os dias antes de dormir\nLembro e esqueço como foi o dia\nSempre em frente\nNão temos tempo a perder\n---\nNosso suor sagrado\nÉ bem mais belo que esse sangue amargo\nE tão sério\nE selvagem, selvagem, selvagem\n\n[Refrão]\nEntão me abraça forte e me diz mais uma vez\nQue já estamos distantes de tudo\nTemos nosso próprio tempo`
+                    },
+                    {
+                        title: "Primeiros Erros - Capital Inicial",
+                        content: `Meu caminho é cada manhã\nNão procure saber onde estou\nMeu destino não é de ninguém\nE eu não deixo os meus passos no chão\n---\n[Refrão]\nSe um dia eu pudesse ver\nMeu passado inteiro\nE fizesse parar de chover\nNos primeiros erros`
+                    }
+                ]
+            },
+            {
+                name: "02. Internacional & Baladas",
+                songs: [
+                    {
+                        title: "Hotel California - Eagles",
+                        content: `On a dark desert highway, cool wind in my hair\nWarm smell of colitas, rising up through the air\nUp ahead in the distance, I saw a shimmering light\nMy head grew heavy and my sight grew dim\nI had to stop for the night\n---\n[Chorus]\nWelcome to the Hotel California\nSuch a lovely place, such a lovely face\nPlenty of room at the Hotel California\nAny time of year, you can find it here`
+                    }
+                ]
+            }
+        ];
+
+        const state = {
+            folders: JSON.parse(localStorage.getItem('tocafyta_folders')) || defaultFolders,
+            folderIndex: 0,
+            songIndex: 0,
+            mode: 'text',
+            pages: [],
+            currentPage: 1,
+            totalPages: 1,
+            fontSize: 22,
+            pdfDoc: null,
+            images: [],
+            midiAccess: null,
+            midiLearnTarget: null,
+            midiMap: { prevPage: null, nextPage: null, prevFolder: null, nextFolder: null },
+            lastTriggerTime: 0
+        };
+
+        window.onload = () => {
+            renderFolderSelector();
+            selectFolder(0);
+            setupKeyboardListener();
+        };
+
+        function renderFolderSelector() {
+            const folderSel = document.getElementById('folder-selector');
+            folderSel.innerHTML = state.folders.map((f, idx) =>
+                `<option value="${idx}">${f.name}</option>`
+            ).join('');
+            folderSel.value = state.folderIndex;
+        }
+
+        function selectFolder(idx) {
+            state.folderIndex = Number(idx);
+            state.songIndex = 0;
+            const folder = state.folders[state.folderIndex];
+            document.getElementById('folder-selector').value = state.folderIndex;
+            document.getElementById('folder-badge').textContent = `${folder.name} (${state.folderIndex + 1}/${state.folders.length})`;
+
+            const songSel = document.getElementById('song-selector');
+            songSel.innerHTML = folder.songs.map((s, sIdx) =>
+                `<option value="${sIdx}">${sIdx + 1}. ${s.title}</option>`
+            ).join('');
+
+            if (folder.songs.length > 0) {
+                selectSong(0);
+            }
+        }
+
+        function selectSong(sIdx) {
+            state.songIndex = Number(sIdx);
+            document.getElementById('song-selector').value = state.songIndex;
+            const song = state.folders[state.folderIndex].songs[state.songIndex];
+            state.mode = 'text';
+            state.pages = paginateText(song.content);
+            state.currentPage = 1;
+            state.totalPages = state.pages.length;
+            document.getElementById('doc-title').textContent = song.title;
+            renderCurrentPage();
+        }
+
+        function nextFolder() {
+            if (state.folders.length <= 1) return;
+            const nextIdx = (state.folderIndex + 1) % state.folders.length;
+            selectFolder(nextIdx);
+            showPageToast(`Pasta: ${state.folders[nextIdx].name}`);
+        }
+
+        function prevFolder() {
+            if (state.folders.length <= 1) return;
+            const prevIdx = (state.folderIndex - 1 + state.folders.length) % state.folders.length;
+            selectFolder(prevIdx);
+            showPageToast(`Pasta: ${state.folders[prevIdx].name}`);
+        }
+
+        function paginateText(rawText) {
+            if (rawText.includes('---')) {
+                return rawText.split(/\n?---\n?/).map(p => p.trim()).filter(Boolean);
+            }
+            const lines = rawText.split('\n');
+            const linesPerPage = 18;
+            const pages = [];
+            for (let i = 0; i < lines.length; i += linesPerPage) {
+                pages.push(lines.slice(i, i + linesPerPage).join('\n'));
+            }
+            return pages.length ? pages : [''];
+        }
+
+        function renderCurrentPage() {
+            document.getElementById('page-indicator').textContent = `${state.currentPage} / ${state.totalPages}`;
+            document.getElementById('btn-prev').disabled = state.currentPage <= 1;
+            document.getElementById('btn-next').disabled = state.currentPage >= state.totalPages;
+
+            document.getElementById('text-viewer').classList.toggle('hidden', state.mode !== 'text');
+            document.getElementById('pdf-viewer').classList.toggle('hidden', state.mode !== 'pdf');
+            document.getElementById('image-viewer').classList.toggle('hidden', state.mode !== 'images');
+
+            if (state.mode === 'text') {
+                const raw = state.pages[state.currentPage - 1] || '';
+                const formatted = raw
+                    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    .replace(/^(\[.*\])$/gm, '<span class="text-sky-400 font-bold">$1</span>');
+                document.getElementById('lyrics-content').innerHTML = formatted;
+                document.getElementById('text-viewer').scrollTop = 0;
+            } else if (state.mode === 'pdf') {
+                renderPdfPage(state.currentPage);
+            } else if (state.mode === 'images') {
+                document.getElementById('sheet-image').src = state.images[state.currentPage - 1];
+            }
+        }
+
+        function nextPage() {
+            if (state.currentPage < state.totalPages) {
+                state.currentPage++;
+                renderCurrentPage();
+                showPageToast(`Página ${state.currentPage} / ${state.totalPages}`);
+            } else {
+                const folder = state.folders[state.folderIndex];
+                if (state.songIndex + 1 < folder.songs.length) {
+                    selectSong(state.songIndex + 1);
+                    showPageToast(`Música: ${folder.songs[state.songIndex].title}`);
+                }
+            }
+        }
+
+        function prevPage() {
+            if (state.currentPage > 1) {
+                state.currentPage--;
+                renderCurrentPage();
+                showPageToast(`Página ${state.currentPage} / ${state.totalPages}`);
+            } else if (state.songIndex > 0) {
+                selectSong(state.songIndex - 1);
+                showPageToast(`Música: ${state.folders[state.folderIndex].songs[state.songIndex].title}`);
+            }
+        }
+
+        window.pedalNextPage = () => { triggerSignalFeedback('Pedal HID: Próxima'); nextPage(); };
+        window.pedalPrevPage = () => { triggerSignalFeedback('Pedal HID: Anterior'); prevPage(); };
+        window.nextFolder = () => { triggerSignalFeedback('Pedal: Próxima Pasta'); nextFolder(); };
+        window.prevFolder = () => { triggerSignalFeedback('Pedal: Pasta Anterior'); prevFolder(); };
+
+        function showPageToast(msg) {
+            const toast = document.getElementById('page-turn-toast');
+            toast.firstElementChild.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => toast.classList.add('opacity-0'), 650);
+        }
+
+        function triggerSignalFeedback(label) {
+            const flash = document.getElementById('pedal-flash');
+            document.getElementById('last-signal-log').textContent = label;
+            flash.classList.remove('bg-emerald-500');
+            flash.classList.add('bg-amber-400', 'scale-150');
+            setTimeout(() => {
+                flash.classList.remove('bg-amber-400', 'scale-150');
+                flash.classList.add('bg-emerald-500');
+            }, 200);
+        }
+
+        function setupKeyboardListener() {
+            window.addEventListener('keydown', (e) => {
+                if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+                if (['ArrowRight', 'PageDown', 'Space', 'Enter'].includes(e.code) || ['ArrowRight', 'PageDown', ' '].includes(e.key)) {
+                    e.preventDefault(); window.pedalNextPage();
+                } else if (['ArrowLeft', 'PageUp'].includes(e.code) || ['ArrowLeft', 'PageUp'].includes(e.key)) {
+                    e.preventDefault(); window.pedalPrevPage();
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault(); window.nextFolder();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault(); window.prevFolder();
+                }
+            });
+        }
+
+        async function initWebMIDI() {
+            const badge = document.getElementById('midi-status-badge');
+            if (!navigator.requestMIDIAccess) {
+                badge.textContent = "Use modo Teclado HID";
+                return;
+            }
+            try {
+                state.midiAccess = await navigator.requestMIDIAccess();
+                badge.textContent = "MIDI Ativo";
+                badge.className = "text-[11px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full";
+                updateMidiInputs();
+                state.midiAccess.onstatechange = updateMidiInputs;
+            } catch (e) {
+                badge.textContent = "Erro MIDI";
+            }
+        }
+
+        function updateMidiInputs() {
+            const list = document.getElementById('midi-devices-list');
+            list.classList.remove('hidden');
+            const inputs = Array.from(state.midiAccess.inputs.values());
+            list.innerHTML = inputs.length
+                ? inputs.map(i => { i.onmidimessage = handleMidiMessage; return `<div class="text-emerald-400">Conectado: ${i.name}</div>`; }).join('')
+                : 'Nenhum pedal MIDI conectado.';
+        }
+
+        function startMidiLearn(target) {
+            state.midiLearnTarget = target;
+            document.getElementById('midi-learn-hint').classList.remove('hidden');
+        }
+
+        function handleMidiMessage(event) {
+            const [status, data1, data2] = event.data;
+            if (status >= 0xF0) return;
+            const cmd = status & 0xf0;
+            let type = cmd === 0xC0 ? 'PC' : (cmd === 0xB0 && data2 > 0 ? 'CC' : (cmd === 0x90 && data2 > 0 ? 'NOTE' : null));
+            if (!type) return;
+
+            triggerSignalFeedback(`MIDI ${type} #${data1}`);
+
+            if (state.midiLearnTarget) {
+                state.midiMap[state.midiLearnTarget] = { type, value: data1 };
+                document.getElementById(`map-${state.midiLearnTarget}-label`).textContent = `${type} #${data1}`;
+                document.getElementById('midi-learn-hint').classList.add('hidden');
+                state.midiLearnTarget = null;
+                return;
+            }
+
+            const now = Date.now();
+            if (now - state.lastTriggerTime < 250) return;
+            state.lastTriggerTime = now;
+
+            const m = state.midiMap;
+            if (m.prevPage && m.prevPage.type === type && m.prevPage.value === data1) prevPage();
+            else if (m.nextPage && m.nextPage.type === type && m.nextPage.value === data1) nextPage();
+            else if (m.prevFolder && m.prevFolder.type === type && m.prevFolder.value === data1) prevFolder();
+            else if (m.nextFolder && m.nextFolder.type === type && m.nextFolder.value === data1) nextFolder();
+            else {
+                if (data1 === 0) prevPage();
+                else if (data1 === 1) nextPage();
+                else if (data1 === 2) prevFolder();
+                else if (data1 === 3) nextFolder();
+                else nextPage();
+            }
+        }
+
+        function saveCustomLyrics() {
+            const folderName = document.getElementById('custom-folder').value.trim() || state.folders[state.folderIndex].name;
+            const title = document.getElementById('custom-title').value.trim() || 'Nova Letra';
+            const content = document.getElementById('custom-lyrics').value.trim();
+            if (!content) return;
+
+            let fIdx = state.folders.findIndex(f => f.name.toLowerCase() === folderName.toLowerCase());
+            if (fIdx === -1) {
+                state.folders.push({ name: folderName, songs: [] });
+                fIdx = state.folders.length - 1;
+            }
+            state.folders[fIdx].songs.push({ title, content });
+            localStorage.setItem('tocafyta_folders', JSON.stringify(state.folders));
+
+            renderFolderSelector();
+            selectFolder(fIdx);
+            selectSong(state.folders[fIdx].songs.length - 1);
+            closeModal('load-modal');
+        }
+
+        async function handleFileUpload(event) {
+            const files = Array.from(event.target.files);
+            if (!files.length) return;
+            const first = files[0];
+
+            if (first.type === 'application/pdf') {
+                const buf = await first.arrayBuffer();
+                state.pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+                state.mode = 'pdf';
+                state.currentPage = 1;
+                state.totalPages = state.pdfDoc.numPages;
+                document.getElementById('doc-title').textContent = first.name;
+                closeModal('load-modal');
+                renderCurrentPage();
+            } else if (first.type.startsWith('image/')) {
+                state.images = files.map(f => URL.createObjectURL(f));
+                state.mode = 'images';
+                state.currentPage = 1;
+                state.totalPages = state.images.length;
+                document.getElementById('doc-title').textContent = first.name;
+                closeModal('load-modal');
+                renderCurrentPage();
+            } else if (first.name.endsWith('.txt')) {
+                const text = await first.text();
+                document.getElementById('custom-title').value = first.name.replace('.txt', '');
+                document.getElementById('custom-lyrics').value = text;
+            }
+        }
+
+        async function renderPdfPage(pageNum) {
+            if (!state.pdfDoc) return;
+            const page = await state.pdfDoc.getPage(pageNum);
+            const canvas = document.getElementById('pdf-canvas');
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('stage-container');
+            const unscaled = page.getViewport({ scale: 1 });
+            const scale = Math.min((container.clientWidth - 24) / unscaled.width, (container.clientHeight - 24) / unscaled.height);
+            const viewport = page.getViewport({ scale: Math.max(scale, 1.2) });
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            await page.render({ canvasContext: ctx, viewport }).promise;
+        }
+
+        function changeFontSize(delta) {
+            state.fontSize = Math.min(40, Math.max(14, state.fontSize + delta));
+            document.getElementById('lyrics-content').style.fontSize = `${state.fontSize}px`;
+            document.getElementById('font-size-label').textContent = `${state.fontSize}px`;
+        }
+
+        function openModal(id) { document.getElementById(id).classList.replace('hidden', 'flex'); }
+        function closeModal(id) { document.getElementById(id).classList.replace('flex', 'hidden'); state.midiLearnTarget = null; }
+    </script>
+</body>
+</html>
